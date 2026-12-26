@@ -1,1 +1,52 @@
+name: Build Tinghir TV APK
 
+on:
+workflow_dispatch:
+push:
+branches:
+- main
+
+jobs:
+build:
+runs-on: ubuntu-latest
+
+steps:
+  - name: Checkout
+    uses: actions/checkout@v4
+
+  - name: Setup JDK
+    uses: actions/setup-java@v4
+    with:
+      distribution: temurin
+      java-version: '17'
+
+  - name: Setup Gradle
+    uses: gradle/actions/setup-gradle@v4
+
+  - name: Generate Keystore
+    run: |
+      keytool -genkeypair \
+        -v \
+        -keystore "$GITHUB_WORKSPACE/my-upload-key.jks" \
+        -alias upload \
+        -keyalg RSA \
+        -keysize 2048 \
+        -validity 10000 \
+        -storepass "${{ secrets.KEYSTORE_PASSWORD }}" \
+        -keypass "${{ secrets.KEY_PASSWORD }}" \
+        -dname "CN=Tinghir TV, OU=App, O=Tinghir, L=Tinghir, ST=Morocco, C=MA"
+
+  - name: Build Release APK
+    env:
+      KEYSTORE_PATH: ${{ github.workspace }}/my-upload-key.jks
+      STORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+      KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+    run: |
+      chmod +x ./gradlew
+      ./gradlew assembleRelease
+
+  - name: Upload APK
+    uses: actions/upload-artifact@v4
+    with:
+      name: Tinghir-TV-Release
+      path: app/build/outputs/apk/release/*.apk
