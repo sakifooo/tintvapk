@@ -51,9 +51,8 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
     init {
         viewModelScope.launch {
             _state.update { it.copy(isLoading = true) }
-            repository.initializeIfNeeded()
-            
-            // Collect all channels
+
+            // Collect all channels immediately so cached/bundled channels render without blocking on network
             launch {
                 repository.allChannels.collect { channels ->
                     val processedChannels = channels.map { channel ->
@@ -66,11 +65,16 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                             channel
                         }
                     }
-                    _state.update { it.copy(allChannels = processedChannels, isLoading = false) }
+                    _state.update { current ->
+                        current.copy(
+                            allChannels = processedChannels,
+                            isLoading = if (processedChannels.isNotEmpty()) false else current.isLoading
+                        )
+                    }
                 }
             }
 
-            // Collect favorites
+            // Collect favorites immediately
             launch {
                 repository.favorites.collect { favs ->
                     val processedFavs = favs.map { channel ->
@@ -85,6 +89,15 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                     }
                     _state.update { it.copy(favorites = processedFavs) }
                 }
+            }
+
+            // Seed local bundled channels immediately, then dismiss loading spinner
+            repository.seedAssetsIfEmpty()
+            _state.update { it.copy(isLoading = false) }
+
+            // Sync remote channels from GitHub in the background without blocking app startup
+            launch {
+                repository.syncFromGitHub()
             }
 
             // Dynamically resync DB when remote live matches update from GitHub

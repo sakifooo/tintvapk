@@ -242,6 +242,11 @@ fun VideoPlayer(
         } catch (e: Exception) {}
     }
 
+    val currentStreamIsIframe = remember(selectedStreamIndex, streamList, currentChannel.streamUrl) {
+        val activeStream = if (selectedStreamIndex in streamList.indices) streamList[selectedStreamIndex] else null
+        isIframeStream(activeStream) || (activeStream == null && isIframeUrl(currentChannel.streamUrl))
+    }
+
     Box(
         modifier = modifier
             .fillMaxSize()
@@ -249,7 +254,8 @@ fun VideoPlayer(
             .focusRequester(topFocusRequester)
             .focusable()
             .onPreviewKeyEvent { keyEvent ->
-                if (keyEvent.nativeKeyEvent.action == android.view.KeyEvent.ACTION_DOWN) {
+                val allowChannelSwitch = !isControlsVisible && !allStreamsFailed && !currentStreamIsIframe
+                if (allowChannelSwitch && keyEvent.nativeKeyEvent.action == android.view.KeyEvent.ACTION_DOWN) {
                     val keyCode = keyEvent.nativeKeyEvent.keyCode
                     if (keyCode == android.view.KeyEvent.KEYCODE_DPAD_RIGHT) {
                         if (nextChannelIndex != -1) {
@@ -763,7 +769,6 @@ fun ExoVideoPlayer(
                                             )
                                             .focusRequester(streamFocusRequester)
                                             .onFocusChanged { isFocused = it.isFocused }
-                                            .focusable()
                                             .clickable {
                                                 onStreamSelect(index)
                                             }
@@ -1120,167 +1125,206 @@ fun IframePlayer(
             factory = { ctx ->
                 com.example.MyApplication.ensureWebViewDirectories(ctx)
 
-                android.webkit.WebView(ctx).apply {
-                    webViewRef = this
-                    layoutParams = ViewGroup.LayoutParams(
-                        ViewGroup.LayoutParams.MATCH_PARENT,
-                        ViewGroup.LayoutParams.MATCH_PARENT
-                    )
-                    
-                    settings.apply {
-                        javaScriptEnabled = true
-                        domStorageEnabled = true
-                        databaseEnabled = true
-                        mediaPlaybackRequiresUserGesture = false
-                        useWideViewPort = true
-                        loadWithOverviewMode = true
-                        cacheMode = android.webkit.WebSettings.LOAD_DEFAULT
-                        userAgentString = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36"
+                try {
+                    android.webkit.WebView(ctx).apply {
+                        webViewRef = this
+                        layoutParams = ViewGroup.LayoutParams(
+                            ViewGroup.LayoutParams.MATCH_PARENT,
+                            ViewGroup.LayoutParams.MATCH_PARENT
+                        )
                         
-                        // Ads blocking settings
-                        setSupportMultipleWindows(false)
-                        javaScriptCanOpenWindowsAutomatically = false
-                    }
+                        settings.apply {
+                            javaScriptEnabled = true
+                            domStorageEnabled = true
+                            databaseEnabled = true
+                            mediaPlaybackRequiresUserGesture = false
+                            useWideViewPort = true
+                            loadWithOverviewMode = true
+                            cacheMode = android.webkit.WebSettings.LOAD_DEFAULT
+                            userAgentString = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36"
+                            
+                            // Ads blocking settings
+                            setSupportMultipleWindows(false)
+                            javaScriptCanOpenWindowsAutomatically = false
+                        }
 
-                    // WebView client for handling redirects and error tracking
-                    webViewClient = object : android.webkit.WebViewClient() {
-                        override fun shouldOverrideUrlLoading(
-                            view: android.webkit.WebView?,
-                            request: android.webkit.WebResourceRequest?
-                        ): Boolean {
-                            val reqUrl = request?.url?.toString() ?: return false
-                            if (!reqUrl.startsWith("http://") && !reqUrl.startsWith("https://")) {
+                        // WebView client for handling redirects and error tracking (supports API 22 / Fire OS 5+)
+                        webViewClient = object : android.webkit.WebViewClient() {
+                            @Deprecated("Required for API < 24 (Fire OS 5)")
+                            override fun shouldOverrideUrlLoading(
+                                view: android.webkit.WebView?,
+                                url: String?
+                            ): Boolean {
+                                val reqUrl = url ?: return false
+                                if (!reqUrl.startsWith("http://") && !reqUrl.startsWith("https://")) {
+                                    return true
+                                }
+                                view?.loadUrl(reqUrl)
                                 return true
                             }
-                            view?.loadUrl(reqUrl)
-                            return true
-                        }
 
-                        override fun onPageStarted(
-                            view: android.webkit.WebView?,
-                            url: String?,
-                            favicon: android.graphics.Bitmap?
-                        ) {
-                            super.onPageStarted(view, url, favicon)
-                            isLoading = true
-                            isError = false
-                            view?.evaluateJavascript(
-                                """
-                                window.open = function() { return null; };
-                                Object.defineProperty(window, 'open', {
-                                    value: function() { return null; },
-                                    writable: false,
-                                    configurable: false
-                                });
-                                """.trimIndent(),
-                                null
-                            )
-                        }
+                            override fun shouldOverrideUrlLoading(
+                                view: android.webkit.WebView?,
+                                request: android.webkit.WebResourceRequest?
+                            ): Boolean {
+                                if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.LOLLIPOP) {
+                                    val reqUrl = request?.url?.toString() ?: return false
+                                    if (!reqUrl.startsWith("http://") && !reqUrl.startsWith("https://")) {
+                                        return true
+                                    }
+                                    view?.loadUrl(reqUrl)
+                                    return true
+                                }
+                                return false
+                            }
 
-                        override fun onPageFinished(view: android.webkit.WebView?, url: String?) {
-                            super.onPageFinished(view, url)
-                            isLoading = false
-                            view?.evaluateJavascript(
-                                """
-                                window.open = function() { return null; };
-                                Object.defineProperty(window, 'open', {
-                                    value: function() { return null; },
-                                    writable: false,
-                                    configurable: false
-                                });
-                                """.trimIndent(),
-                                null
-                            )
-                        }
+                            private fun blockWindowOpen(view: android.webkit.WebView?) {
+                                try {
+                                    view?.evaluateJavascript(
+                                        """
+                                        window.open = function() { return null; };
+                                        Object.defineProperty(window, 'open', {
+                                            value: function() { return null; },
+                                            writable: false,
+                                            configurable: false
+                                        });
+                                        """.trimIndent(),
+                                        null
+                                    )
+                                } catch (_: Throwable) {}
+                            }
 
-                        override fun onReceivedError(
-                            view: android.webkit.WebView?,
-                            request: android.webkit.WebResourceRequest?,
-                            error: android.webkit.WebResourceError?
-                        ) {
-                            super.onReceivedError(view, request, error)
-                            if (request?.isForMainFrame == true) {
-                                isError = true
+                            override fun onPageStarted(
+                                view: android.webkit.WebView?,
+                                url: String?,
+                                favicon: android.graphics.Bitmap?
+                            ) {
+                                super.onPageStarted(view, url, favicon)
+                                isLoading = true
+                                isError = false
+                                blockWindowOpen(view)
+                            }
+
+                            override fun onPageFinished(view: android.webkit.WebView?, url: String?) {
+                                super.onPageFinished(view, url)
                                 isLoading = false
+                                blockWindowOpen(view)
+                            }
+
+                            @Deprecated("Required for API < 23 (Fire OS 5)")
+                            override fun onReceivedError(
+                                view: android.webkit.WebView?,
+                                errorCode: Int,
+                                description: String?,
+                                failingUrl: String?
+                            ) {
+                                super.onReceivedError(view, errorCode, description, failingUrl)
+                                if (android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.M) {
+                                    isError = true
+                                    isLoading = false
+                                }
+                            }
+
+                            override fun onReceivedError(
+                                view: android.webkit.WebView?,
+                                request: android.webkit.WebResourceRequest?,
+                                error: android.webkit.WebResourceError?
+                            ) {
+                                if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.M) {
+                                    super.onReceivedError(view, request, error)
+                                    if (request?.isForMainFrame == true) {
+                                        isError = true
+                                        isLoading = false
+                                    }
+                                }
                             }
                         }
-                    }
 
-                    // WebChrome client for fullscreen support
-                    webChromeClient = object : android.webkit.WebChromeClient() {
-                        override fun onShowCustomView(
-                            view: android.view.View?,
-                            callback: CustomViewCallback?
-                        ) {
-                            super.onShowCustomView(view, callback)
-                            if (customViewRef != null) {
-                                callback?.onCustomViewHidden()
-                                return
-                            }
-                            customViewRef = view
-                            customViewCallbackRef = callback
-                            val decor = activity?.window?.decorView as? ViewGroup
-                            decor?.addView(
-                                view,
-                                ViewGroup.LayoutParams(
-                                    ViewGroup.LayoutParams.MATCH_PARENT,
-                                    ViewGroup.LayoutParams.MATCH_PARENT
+                        // WebChrome client for fullscreen support
+                        webChromeClient = object : android.webkit.WebChromeClient() {
+                            override fun onShowCustomView(
+                                view: android.view.View?,
+                                callback: CustomViewCallback?
+                            ) {
+                                super.onShowCustomView(view, callback)
+                                if (customViewRef != null) {
+                                    callback?.onCustomViewHidden()
+                                    return
+                                }
+                                customViewRef = view
+                                customViewCallbackRef = callback
+                                val decor = activity?.window?.decorView as? ViewGroup
+                                decor?.addView(
+                                    view,
+                                    ViewGroup.LayoutParams(
+                                        ViewGroup.LayoutParams.MATCH_PARENT,
+                                        ViewGroup.LayoutParams.MATCH_PARENT
+                                    )
                                 )
-                            )
-                        }
+                            }
 
-                        override fun onHideCustomView() {
-                            super.onHideCustomView()
-                            val decor = activity?.window?.decorView as? ViewGroup
-                            customViewRef?.let { decor?.removeView(it) }
-                            customViewRef = null
-                            customViewCallbackRef?.onCustomViewHidden()
-                            customViewCallbackRef = null
-                        }
-                    }
-
-                    // Handle TV back key and regular back key
-                    setOnKeyListener { _, keyCode, event ->
-                        if (keyCode == android.view.KeyEvent.KEYCODE_BACK && event.action == android.view.KeyEvent.ACTION_UP) {
-                            if (customViewRef != null) {
+                            override fun onHideCustomView() {
+                                super.onHideCustomView()
                                 val decor = activity?.window?.decorView as? ViewGroup
                                 customViewRef?.let { decor?.removeView(it) }
                                 customViewRef = null
                                 customViewCallbackRef?.onCustomViewHidden()
                                 customViewCallbackRef = null
-                                true
-                            } else if (canGoBack()) {
-                                goBack()
-                                true
-                            } else {
-                                onBack()
-                                true
                             }
-                        } else {
-                            false
                         }
-                    }
 
-                    // Support TV Focus/Navigation
-                    isFocusable = true
-                    isFocusableInTouchMode = true
-                    requestFocus()
-                    
-                    loadIframeContent(this, formattedUrl)
+                        // Handle TV back key and regular back key
+                        setOnKeyListener { _, keyCode, event ->
+                            if (keyCode == android.view.KeyEvent.KEYCODE_BACK && event.action == android.view.KeyEvent.ACTION_UP) {
+                                if (customViewRef != null) {
+                                    val decor = activity?.window?.decorView as? ViewGroup
+                                    customViewRef?.let { decor?.removeView(it) }
+                                    customViewRef = null
+                                    customViewCallbackRef?.onCustomViewHidden()
+                                    customViewCallbackRef = null
+                                    true
+                                } else if (canGoBack()) {
+                                    goBack()
+                                    true
+                                } else {
+                                    onBack()
+                                    true
+                                }
+                            } else {
+                                false
+                            }
+                        }
+
+                        // Support TV Focus/Navigation
+                        isFocusable = true
+                        isFocusableInTouchMode = true
+                        requestFocus()
+                        
+                        loadIframeContent(this, formattedUrl)
+                    }
+                } catch (t: Throwable) {
+                    Log.e("IframePlayer", "WebView unavailable on this device: ${t.message}", t)
+                    isError = true
+                    isLoading = false
+                    android.view.View(ctx)
                 }
             },
-            update = { webView ->
+            update = { view ->
+                val webView = view as? android.webkit.WebView ?: return@AndroidView
                 webViewRef = webView
                 if (webView.url != formattedUrl) {
                     loadIframeContent(webView, formattedUrl)
                 }
             },
             modifier = Modifier.fillMaxSize(),
-            onRelease = { webView ->
-                webView.stopLoading()
-                webView.clearHistory()
-                webView.clearCache(false)
-                webView.destroy()
+            onRelease = { view ->
+                val webView = view as? android.webkit.WebView ?: return@AndroidView
+                try {
+                    webView.stopLoading()
+                    webView.clearHistory()
+                    webView.clearCache(false)
+                    webView.destroy()
+                } catch (_: Throwable) {}
             }
         )
 
@@ -1390,7 +1434,6 @@ fun IframePlayer(
                                     )
                                     .focusRequester(streamFocusRequester)
                                     .onFocusChanged { isFocused = it.isFocused }
-                                    .focusable()
                                     .clickable {
                                         onStreamSelect(index)
                                     }
@@ -1411,6 +1454,15 @@ fun IframePlayer(
         }
     }
   
+    // Handle Compose Back press cleanly while in fullscreen iframe mode
+    androidx.activity.compose.BackHandler(enabled = customViewRef != null) {
+        val decor = activity?.window?.decorView as? ViewGroup
+        customViewRef?.let { decor?.removeView(it) }
+        customViewRef = null
+        customViewCallbackRef?.onCustomViewHidden()
+        customViewCallbackRef = null
+    }
+
     // Cleanup full-screen views on dispose
     DisposableEffect(Unit) {
         onDispose {

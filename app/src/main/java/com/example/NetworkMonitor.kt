@@ -5,6 +5,7 @@ import android.net.ConnectivityManager
 import android.net.Network
 import android.net.NetworkCapabilities
 import android.net.NetworkRequest
+import android.os.Build
 import android.util.Log
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -55,22 +56,42 @@ object NetworkMonitor {
             
             connectivityManager.registerNetworkCallback(request, networkCallback)
             Log.d(TAG, "NetworkMonitor initialized successfully.")
-        } catch (e: Exception) {
-            Log.e(TAG, "Error registering network callback", e)
-            CrashlyticsHelper.recordNonFatal(e)
+        } catch (t: Throwable) {
+            Log.e(TAG, "Error registering network callback", t)
+            CrashlyticsHelper.recordNonFatal(t)
         }
     }
 
+    @Suppress("DEPRECATION")
     private fun getCurrentConnectivity(): NetworkStatus {
         if (!::connectivityManager.isInitialized) return NetworkStatus.NoConnection
-        val activeNetwork = connectivityManager.activeNetwork ?: return NetworkStatus.NoConnection
-        val capabilities = connectivityManager.getNetworkCapabilities(activeNetwork) ?: return NetworkStatus.NoConnection
+        return try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+                val activeNetwork = connectivityManager.activeNetwork ?: return NetworkStatus.NoConnection
+                val capabilities = connectivityManager.getNetworkCapabilities(activeNetwork) ?: return NetworkStatus.NoConnection
 
-        return when {
-            capabilities.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) -> NetworkStatus.Wifi
-            capabilities.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR) -> NetworkStatus.Mobile
-            capabilities.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET) -> NetworkStatus.Ethernet
-            else -> NetworkStatus.NoConnection
+                when {
+                    capabilities.hasTransport(NetworkCapabilities.TRANSPORT_WIFI) -> NetworkStatus.Wifi
+                    capabilities.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR) -> NetworkStatus.Mobile
+                    capabilities.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET) -> NetworkStatus.Ethernet
+                    else -> NetworkStatus.NoConnection
+                }
+            } else {
+                val info = connectivityManager.activeNetworkInfo
+                if (info == null || !info.isConnected) {
+                    NetworkStatus.NoConnection
+                } else {
+                    when (info.type) {
+                        ConnectivityManager.TYPE_WIFI, ConnectivityManager.TYPE_WIMAX -> NetworkStatus.Wifi
+                        ConnectivityManager.TYPE_MOBILE -> NetworkStatus.Mobile
+                        ConnectivityManager.TYPE_ETHERNET -> NetworkStatus.Ethernet
+                        else -> NetworkStatus.NoConnection
+                    }
+                }
+            }
+        } catch (t: Throwable) {
+            Log.w(TAG, "Error querying network connectivity: ${t.message}")
+            NetworkStatus.NoConnection
         }
     }
 }

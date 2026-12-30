@@ -91,10 +91,10 @@ object MediationAdManager : Application.ActivityLifecycleCallbacks {
                         loadInterstitial(context)
                     }
                 }
-            } catch (e: Exception) {
+            } catch (t: Throwable) {
                 isInitializing.set(false)
                 sdkInitStatus = AdLoadingStatus.FAILED
-                Log.e(TAG, "AdMob SDK Initialization failed: ${e.message}", e)
+                Log.e(TAG, "AdMob SDK Initialization failed: ${t.message}", t)
                 val endTime = System.currentTimeMillis()
                 
                 AdAnalyticsHelper.logAdDiagnostic(
@@ -103,7 +103,7 @@ object MediationAdManager : Application.ActivityLifecycleCallbacks {
                     adType = "sdk_init",
                     adUnitId = "N/A",
                     errorCode = -1,
-                    errorMessage = e.message ?: "Unknown error",
+                    errorMessage = t.message ?: "Unknown error",
                     sdkInitStatus = "FAILED",
                     sdkInitStartTime = sdkInitStartTime,
                     sdkInitEndTime = endTime

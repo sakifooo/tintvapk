@@ -49,9 +49,9 @@ object BannerAdManager {
      */
     fun calculateAdSize(context: Context): AdSize {
         val displayMetrics = context.resources.displayMetrics
-        val density = displayMetrics.density
+        val density = if (displayMetrics.density > 0f) displayMetrics.density else 1f
         val adWidthPixels = displayMetrics.widthPixels
-        val adWidth = (adWidthPixels / density).toInt()
+        val adWidth = (adWidthPixels / density).toInt().coerceAtLeast(320)
         return AdSize.getCurrentOrientationAnchoredAdaptiveBannerAdSize(context, adWidth)
     }
 
@@ -86,50 +86,59 @@ object BannerAdManager {
         _bannerState.value = BannerAdState.Loading
         onStateChanged?.invoke(BannerAdState.Loading)
 
-        val adView = AdView(context).apply {
-            setAdSize(calculateAdSize(context))
-            this.adUnitId = adUnitId
-            adListener = object : AdListener() {
-                override fun onAdLoaded() {
-                    Log.d(TAG, "Banner ad successfully loaded.")
-                    _bannerState.value = BannerAdState.Loaded
-                    onStateChanged?.invoke(BannerAdState.Loaded)
-                    AdAnalyticsHelper.logAdDiagnostic(
-                        context = context,
-                        eventName = "Banner ad loaded",
-                        adType = "banner",
-                        adUnitId = adUnitId,
-                        sdkInitStatus = MediationAdManager.sdkInitStatus.name
-                    )
+        return try {
+            AdView(context).apply {
+                setAdSize(calculateAdSize(context))
+                this.adUnitId = adUnitId
+                if (RemoteAdsManager.isAndroidTv(context)) {
+                    isFocusable = false
+                    descendantFocusability = android.view.ViewGroup.FOCUS_BLOCK_DESCENDANTS
                 }
+                adListener = object : AdListener() {
+                    override fun onAdLoaded() {
+                        Log.d(TAG, "Banner ad successfully loaded.")
+                        _bannerState.value = BannerAdState.Loaded
+                        onStateChanged?.invoke(BannerAdState.Loaded)
+                        AdAnalyticsHelper.logAdDiagnostic(
+                            context = context,
+                            eventName = "Banner ad loaded",
+                            adType = "banner",
+                            adUnitId = adUnitId,
+                            sdkInitStatus = MediationAdManager.sdkInitStatus.name
+                        )
+                    }
 
-                override fun onAdFailedToLoad(error: LoadAdError) {
-                    Log.d(TAG, "Banner ad failed to load: ${error.message} (code: ${error.code})")
-                    _bannerState.value = BannerAdState.Error(error)
-                    onStateChanged?.invoke(BannerAdState.Error(error))
-                    AdAnalyticsHelper.logAdDiagnostic(
-                        context = context,
-                        eventName = "Banner ad failed to load",
-                        adType = "banner",
-                        adUnitId = adUnitId,
-                        sdkInitStatus = MediationAdManager.sdkInitStatus.name
-                    )
-                }
+                    override fun onAdFailedToLoad(error: LoadAdError) {
+                        Log.d(TAG, "Banner ad failed to load: ${error.message} (code: ${error.code})")
+                        _bannerState.value = BannerAdState.Error(error)
+                        onStateChanged?.invoke(BannerAdState.Error(error))
+                        AdAnalyticsHelper.logAdDiagnostic(
+                            context = context,
+                            eventName = "Banner ad failed to load",
+                            adType = "banner",
+                            adUnitId = adUnitId,
+                            sdkInitStatus = MediationAdManager.sdkInitStatus.name
+                        )
+                    }
 
-                override fun onAdClicked() {
-                    Log.d(TAG, "Banner ad clicked.")
-                    AdAnalyticsHelper.logAdDiagnostic(
-                        context = context,
-                        eventName = "Banner ad clicked",
-                        adType = "banner",
-                        adUnitId = adUnitId,
-                        sdkInitStatus = MediationAdManager.sdkInitStatus.name
-                    )
+                    override fun onAdClicked() {
+                        Log.d(TAG, "Banner ad clicked.")
+                        AdAnalyticsHelper.logAdDiagnostic(
+                            context = context,
+                            eventName = "Banner ad clicked",
+                            adType = "banner",
+                            adUnitId = adUnitId,
+                            sdkInitStatus = MediationAdManager.sdkInitStatus.name
+                        )
+                    }
                 }
+                loadAd(AdRequest.Builder().build())
             }
-            loadAd(AdRequest.Builder().build())
+        } catch (t: Throwable) {
+            Log.w(TAG, "Banner AdView unavailable on this device: ${t.message}")
+            _bannerState.value = BannerAdState.Disabled
+            onStateChanged?.invoke(BannerAdState.Disabled)
+            null
         }
-
-        return adView
     }
 }

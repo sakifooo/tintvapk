@@ -10,6 +10,55 @@ import com.google.android.gms.ads.ResponseInfo
 object AdAnalyticsHelper {
     private const val TAG = "AdAnalyticsHelper"
 
+    @Volatile
+    private var cachedGmsAvailable: Boolean? = null
+
+    internal fun isEmulator(): Boolean {
+        val fingerprint = android.os.Build.FINGERPRINT.orEmpty().lowercase(java.util.Locale.US)
+        val model = android.os.Build.MODEL.orEmpty().lowercase(java.util.Locale.US)
+        val manufacturer = android.os.Build.MANUFACTURER.orEmpty().lowercase(java.util.Locale.US)
+        val brand = android.os.Build.BRAND.orEmpty().lowercase(java.util.Locale.US)
+        val device = android.os.Build.DEVICE.orEmpty().lowercase(java.util.Locale.US)
+        val product = android.os.Build.PRODUCT.orEmpty().lowercase(java.util.Locale.US)
+        val hardware = android.os.Build.HARDWARE.orEmpty().lowercase(java.util.Locale.US)
+
+        return fingerprint.startsWith("generic") ||
+            fingerprint.startsWith("unknown") ||
+            fingerprint.contains("emulator") ||
+            model.contains("google_sdk") ||
+            model.contains("emulator") ||
+            model.contains("android sdk built for") ||
+            manufacturer.contains("genymotion") ||
+            (brand.startsWith("generic") && device.startsWith("generic")) ||
+            product.contains("sdk_gphone") ||
+            product.contains("sdk_google") ||
+            product.contains("google_sdk") ||
+            product.contains("emulator") ||
+            product.contains("simulator") ||
+            product.contains("vbox86") ||
+            product.startsWith("cf_") ||
+            device.contains("emu") ||
+            hardware.contains("goldfish") ||
+            hardware.contains("ranchu") ||
+            hardware.contains("cutf_cvm")
+    }
+
+    internal fun isGooglePlayServicesAvailable(context: Context): Boolean {
+        cachedGmsAvailable?.let { return it }
+        return try {
+            val status = com.google.android.gms.common.GoogleApiAvailability
+                .getInstance()
+                .isGooglePlayServicesAvailable(context)
+            val available = status == com.google.android.gms.common.ConnectionResult.SUCCESS
+            cachedGmsAvailable = available
+            available
+        } catch (t: Throwable) {
+            Log.w(TAG, "Unable to check Google Play Services availability: ${t.message}")
+            cachedGmsAvailable = false
+            false
+        }
+    }
+
     private fun getDeviceType(context: Context): String {
         return when {
             RemoteAdsManager.isAndroidTv(context) -> "tv"
@@ -29,6 +78,10 @@ object AdAnalyticsHelper {
         errorCode: Int? = null,
         errorMessage: String? = null
     ) {
+        if (isEmulator() || !isGooglePlayServicesAvailable(context)) {
+            Log.d(TAG, "Skipping Firebase Analytics event '$eventName': unavailable in this environment.")
+            return
+        }
         try {
             val deviceType = getDeviceType(context)
             val bundle = Bundle().apply {
@@ -40,8 +93,8 @@ object AdAnalyticsHelper {
             }
             FirebaseAnalytics.getInstance(context).logEvent(eventName, bundle)
             Log.d(TAG, "Logged Ad Event: $eventName with params: device_type=$deviceType, ad_type=$adType, ad_unit_id=$adUnitId, error_code=$errorCode, error_message=$errorMessage")
-        } catch (e: Exception) {
-            Log.e(TAG, "Error logging ad event to Firebase Analytics: ${e.message}", e)
+        } catch (t: Throwable) {
+            Log.e(TAG, "Error logging ad event to Firebase Analytics: ${t.message}", t)
         }
     }
 
@@ -75,17 +128,31 @@ object AdAnalyticsHelper {
         val networkType = try {
             val cm = context.getSystemService(Context.CONNECTIVITY_SERVICE) as? android.net.ConnectivityManager
             if (cm != null) {
-                val activeNetwork = cm.activeNetwork
-                val capabilities = cm.getNetworkCapabilities(activeNetwork)
-                when {
-                    capabilities == null -> "No Connection"
-                    capabilities.hasTransport(android.net.NetworkCapabilities.TRANSPORT_WIFI) -> "Wi-Fi"
-                    capabilities.hasTransport(android.net.NetworkCapabilities.TRANSPORT_CELLULAR) -> "Mobile Data"
-                    capabilities.hasTransport(android.net.NetworkCapabilities.TRANSPORT_ETHERNET) -> "Ethernet"
-                    else -> "Other"
+                if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.M) {
+                    val activeNetwork = cm.activeNetwork
+                    val capabilities = cm.getNetworkCapabilities(activeNetwork)
+                    when {
+                        capabilities == null -> "No Connection"
+                        capabilities.hasTransport(android.net.NetworkCapabilities.TRANSPORT_WIFI) -> "Wi-Fi"
+                        capabilities.hasTransport(android.net.NetworkCapabilities.TRANSPORT_CELLULAR) -> "Mobile Data"
+                        capabilities.hasTransport(android.net.NetworkCapabilities.TRANSPORT_ETHERNET) -> "Ethernet"
+                        else -> "Other"
+                    }
+                } else {
+                    @Suppress("DEPRECATION")
+                    val info = cm.activeNetworkInfo
+                    @Suppress("DEPRECATION")
+                    when {
+                        info == null || !info.isConnected -> "No Connection"
+                        info.type == android.net.ConnectivityManager.TYPE_WIFI ||
+                            info.type == android.net.ConnectivityManager.TYPE_WIMAX -> "Wi-Fi"
+                        info.type == android.net.ConnectivityManager.TYPE_MOBILE -> "Mobile Data"
+                        info.type == android.net.ConnectivityManager.TYPE_ETHERNET -> "Ethernet"
+                        else -> "Other"
+                    }
                 }
             } else "N/A"
-        } catch (e: Exception) {
+        } catch (t: Throwable) {
             "Unknown"
         }
 
@@ -148,8 +215,8 @@ object AdAnalyticsHelper {
         // 1. Log to Crashlytics custom logs
         try {
             FirebaseCrashlytics.getInstance().log(logMsg)
-        } catch (e: Exception) {
-            Log.d("AdDiagnostics", "Error sending diagnostic to Crashlytics logs: ${e.message}")
+        } catch (t: Throwable) {
+            Log.d("AdDiagnostics", "Error sending diagnostic to Crashlytics logs: ${t.message}")
         }
 
         // 2. Record as non-fatal exception only for non-standard errors (excluding standard No Fill code 3)
@@ -162,8 +229,8 @@ object AdAnalyticsHelper {
                     if (adRequestStartTime != null && adLoadedTime != null) append(" [Load: ${adLoadedTime - adRequestStartTime}ms]")
                 }
                 FirebaseCrashlytics.getInstance().recordException(Exception(exceptionMessage))
-            } catch (e: Exception) {
-                Log.d("AdDiagnostics", "Error recording diagnostic non-fatal exception: ${e.message}")
+            } catch (t: Throwable) {
+                Log.d("AdDiagnostics", "Error recording diagnostic non-fatal exception: ${t.message}")
             }
         }
     }

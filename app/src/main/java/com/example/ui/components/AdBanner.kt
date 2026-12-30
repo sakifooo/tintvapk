@@ -51,7 +51,9 @@ fun AdBanner(
             factory = { ctx ->
                 BannerAdManager.createAndLoadBannerView(ctx) { newState ->
                     bannerState = newState
-                } ?: AdView(ctx)
+                } ?: android.view.View(ctx).apply {
+                    isFocusable = false
+                }
             }
         )
     }

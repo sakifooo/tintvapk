@@ -18,11 +18,34 @@ class MyApplication : Application(), ImageLoaderFactory {
         // processes can read and write to these cache folders without permission issues.
         ensureWebViewDirectories(this)
         
-        // Initialize ad managers and lifecycle tracking
-        MediationAdManager.init(this)
+        // Safely initialize ad managers and lifecycle tracking
+        try {
+            MediationAdManager.init(this)
+        } catch (t: Throwable) {
+            android.util.Log.w("MyApplication", "MediationAdManager init failed: ${t.message}")
+        }
         
         // Initialize Firebase Crashlytics custom keys
-        CrashlyticsHelper.init(this)
+        try {
+            CrashlyticsHelper.init(this)
+        } catch (t: Throwable) {
+            android.util.Log.w("MyApplication", "CrashlyticsHelper init failed: ${t.message}")
+        }
+
+        // Enable Firebase Analytics collection only on real devices with Google Play Services
+        Thread {
+            try {
+                if (!AdAnalyticsHelper.isEmulator() &&
+                    AdAnalyticsHelper.isGooglePlayServicesAvailable(this@MyApplication)
+                ) {
+                    com.google.firebase.analytics.FirebaseAnalytics
+                        .getInstance(this@MyApplication)
+                        .setAnalyticsCollectionEnabled(true)
+                }
+            } catch (t: Throwable) {
+                android.util.Log.w("MyApplication", "FirebaseAnalytics init skipped: ${t.message}")
+            }
+        }.start()
 
         // Initialize Network connectivity monitoring
         NetworkMonitor.init(this)
@@ -66,50 +89,16 @@ class MyApplication : Application(), ImageLoaderFactory {
                 val cache = context.cacheDir ?: return
                 val basePaths = listOf(
                     "WebView",
-                    "app_webview",
-                    "org.chromium.android_webview"
-                )
-                val subPaths = listOf(
-                    "",
-                    "Default",
-                    "Default/HTTP Cache",
-                    "Default/HTTP Cache/Code Cache",
-                    "Default/HTTP Cache/Code Cache/js",
-                    "Default/HTTP Cache/Code Cache/wasm",
-                    "Default/Code Cache",
-                    "Default/Code Cache/js",
-                    "Default/Code Cache/wasm",
-                    "Default/GPUCache",
-                    "Default/Service Worker",
-                    "Default/Service Worker/CacheStorage",
-                    "Default/Service Worker/ScriptCache",
-                    "Code Cache",
-                    "Code Cache/js",
-                    "Code Cache/wasm",
-                    "ShaderCache",
-                    "GrShaderCache"
+                    "app_webview"
                 )
                 for (base in basePaths) {
-                    for (sub in subPaths) {
-                        val dir = java.io.File(cache, if (sub.isEmpty()) base else "$base/$sub")
-                        if (!dir.exists()) {
-                            dir.mkdirs()
-                        }
-                        dir.setReadable(true, false)
-                        dir.setWritable(true, false)
-                        dir.setExecutable(true, false)
-                        try {
-                            val keep = java.io.File(dir, ".keep")
-                            if (!keep.exists()) {
-                                keep.createNewFile()
-                            }
-                            keep.setReadable(true, false)
-                            keep.setWritable(true, false)
-                        } catch (_: Exception) {}
+                    val dir = java.io.File(cache, base)
+                    if (!dir.exists()) {
+                        dir.mkdirs()
                     }
                 }
-            } catch (e: Exception) {
-                e.printStackTrace()
+            } catch (t: Throwable) {
+                android.util.Log.w("MyApplication", "ensureWebViewDirectories skipped: ${t.message}")
             }
         }
     }

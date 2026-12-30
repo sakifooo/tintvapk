@@ -20,10 +20,9 @@ class ChannelRepository(private val context: Context) {
     val allChannels: Flow<List<ChannelEntity>> = channelDao.getAllChannels()
     val favorites: Flow<List<ChannelEntity>> = channelDao.getFavorites()
 
-    suspend fun initializeIfNeeded() {
+    suspend fun seedAssetsIfEmpty() {
         withContext(Dispatchers.IO) {
             try {
-                // Ensure we have something in database (first load / fallback)
                 val count = channelDao.getAllChannels().first().size
                 if (count == 0) {
                     loadChannelsFromAssets()
@@ -31,10 +30,12 @@ class ChannelRepository(private val context: Context) {
             } catch (e: Exception) {
                 Log.e("ChannelRepository", "Failed initial asset load check: ${e.message}")
             }
-
-            // Always sync remote config from raw GitHub JSON repository
-            syncFromGitHub()
         }
+    }
+
+    suspend fun initializeIfNeeded() {
+        seedAssetsIfEmpty()
+        syncFromGitHub()
     }
 
     suspend fun syncFromGitHub(): Result<Unit> = withContext(Dispatchers.IO) {

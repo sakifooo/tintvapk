@@ -2,25 +2,6 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     xmlns:tools="http://schemas.android.com/tools">
 
-    <!-- Declare attribution tags for AdMob, Play Services, Firebase, ExoPlayer, and empty/null tags to prevent AppOps errors in logs -->
-    <attribution android:tag="play-services-ads" android:label="@string/app_name" />
-    <attribution android:tag="play-services-location" android:label="@string/app_name" />
-    <attribution android:tag="play-services-measurement" android:label="@string/app_name" />
-    <attribution android:tag="play-services" android:label="@string/app_name" />
-    <attribution android:tag="com.google.android.gms" android:label="@string/app_name" />
-    <attribution android:tag="com.google.android.gms.ads" android:label="@string/app_name" />
-    <attribution android:tag="firebase" android:label="@string/app_name" />
-    <attribution android:tag="media" android:label="@string/app_name" />
-    <attribution android:tag="audio" android:label="@string/app_name" />
-    <attribution android:tag="exoplayer" android:label="@string/app_name" />
-    <attribution android:tag="media3" android:label="@string/app_name" />
-
-    <attribution android:tag="null" android:label="@string/app_name" />
-    <attribution android:tag="@string/empty_string" android:label="@string/app_name" />
-    <attribution android:tag="attributionTag" android:label="@string/app_name" />
-    <attribution android:tag="com.example" android:label="@string/app_name" />
-    <attribution android:tag="com.aistudio.tinghirtv.vwyxqm" android:label="@string/app_name" />
-
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
@@ -45,12 +26,18 @@
         <meta-data
             android:name="com.google.android.gms.ads.APPLICATION_ID"
             android:value="ca-app-pub-4402921387999545~7695131497" />
+        <meta-data
+            android:name="firebase_analytics_collection_enabled"
+            android:value="false" />
+        <meta-data
+            android:name="google_analytics_automatic_screen_reporting_enabled"
+            android:value="false" />
         <activity
             android:name=".MainActivity"
             android:exported="true"
             android:label="@string/app_name"
             android:theme="@style/Theme.MyApplication"
-            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboardHidden">
+            android:configChanges="orientation|screenSize|smallestScreenSize|screenLayout|keyboardHidden|keyboard|navigation|uiMode|density">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
 

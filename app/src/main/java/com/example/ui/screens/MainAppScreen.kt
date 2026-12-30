@@ -487,7 +487,6 @@ fun TvSideNavigation(
                             .scale(scale)
                             .padding(vertical = 4.dp)
                             .onFocusChanged { isFocused = it.isFocused }
-                            .focusable()
                             .testTag("nav_side_${item.title.lowercase().replace(" ", "_")}")
                     )
                 }
@@ -525,7 +524,6 @@ fun TvSideNavigation(
                             .scale(scale)
                             .padding(vertical = 4.dp)
                             .onFocusChanged { isFocused = it.isFocused }
-                            .focusable()
                             .testTag("nav_side_${label.lowercase()}")
                     )
                 }
@@ -650,7 +648,6 @@ fun GridCard(
                 spotColor = glowColor
             )
             .onFocusChanged { isFocused = it.isFocused }
-            .focusable()
             .clickable(
                 interactionSource = interactionSource,
                 indication = androidx.compose.foundation.LocalIndication.current,
@@ -1028,7 +1025,6 @@ fun CountryVerticalItem(
             .padding(vertical = 6.dp)
             .scale(scale)
             .onFocusChanged { isFocused = it.isFocused }
-            .focusable()
             .clickable(onClick = onClick)
             .testTag("country_item_${country.name.lowercase().replace(" ", "_")}"),
         shape = RoundedCornerShape(12.dp),
@@ -1389,7 +1385,6 @@ fun ChannelVerticalRowItem(
             .fillMaxWidth()
             .scale(scale)
             .onFocusChanged { isFocused = it.isFocused }
-            .focusable()
             .clickable(onClick = onClick)
             .testTag("channel_row_${channel.id}"),
         shape = RoundedCornerShape(12.dp),
@@ -1850,9 +1845,14 @@ fun SettingsScreen(
                     Spacer(modifier = Modifier.height(16.dp))
 
                     // Option A: Link Import
+                    var importUrlCardFocused by remember { mutableStateOf(false) }
                     Card(
-                        modifier = Modifier.fillMaxWidth().clickable { expandedImportUrl = !expandedImportUrl },
-                        colors = CardDefaults.cardColors(containerColor = DarkSurfaceVariant)
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .onFocusChanged { importUrlCardFocused = it.isFocused }
+                            .clickable { expandedImportUrl = !expandedImportUrl },
+                        colors = CardDefaults.cardColors(containerColor = DarkSurfaceVariant),
+                        border = if (importUrlCardFocused) BorderStroke(1.5.dp, LightTurquoise) else null
                     ) {
                         Row(
                             modifier = Modifier.padding(16.dp),
@@ -1906,9 +1906,14 @@ fun SettingsScreen(
                     Spacer(modifier = Modifier.height(12.dp))
 
                     // Option B: Paste raw M3U text
+                    var importTextCardFocused by remember { mutableStateOf(false) }
                     Card(
-                        modifier = Modifier.fillMaxWidth().clickable { expandedImportText = !expandedImportText },
-                        colors = CardDefaults.cardColors(containerColor = DarkSurfaceVariant)
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .onFocusChanged { importTextCardFocused = it.isFocused }
+                            .clickable { expandedImportText = !expandedImportText },
+                        colors = CardDefaults.cardColors(containerColor = DarkSurfaceVariant),
+                        border = if (importTextCardFocused) BorderStroke(1.5.dp, LightTurquoise) else null
                     ) {
                         Row(
                             modifier = Modifier.padding(16.dp),

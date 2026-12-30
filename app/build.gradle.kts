@@ -16,7 +16,7 @@ android {
 
   defaultConfig {
     applicationId = "com.aistudio.tinghirtv.vwyxqm"
-    minSdk = 24
+    minSdk = 22
     targetSdk = 36
     versionCode = 1
     versionName = "0.9"
@@ -78,7 +78,7 @@ googleServices {
 // This makes it easy to add them back in the future if needed.
 dependencies {
   implementation(platform(libs.androidx.compose.bom))
-  implementation(platform("com.google.firebase:firebase-bom:34.16.0"))
+  implementation(platform(libs.firebase.bom))
   // implementation(libs.accompanist.permissions)
   implementation(libs.androidx.activity.compose)
   // implementation(libs.androidx.camera.camera2)
@@ -105,10 +105,11 @@ dependencies {
   implementation(libs.androidx.media3.exoplayer.hls)
   implementation(libs.androidx.media3.ui)
   implementation(libs.converter.moshi)
-  implementation(libs.firebase.ai)
+  // Unused template dependencies (require API 23+); keep commented for Fire OS 5 (API 22) compatibility
+  // implementation(libs.firebase.ai)
   implementation("com.google.firebase:firebase-analytics")
   implementation("com.google.firebase:firebase-crashlytics")
-  implementation(libs.firebase.appcheck.recaptcha)
+  // implementation(libs.firebase.appcheck.recaptcha)
   implementation(libs.kotlinx.coroutines.android)
   implementation(libs.kotlinx.coroutines.core)
   implementation(libs.logging.interceptor)
