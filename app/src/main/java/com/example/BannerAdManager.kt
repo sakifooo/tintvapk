@@ -34,6 +34,9 @@ object BannerAdManager {
      * Checks whether banner ads are enabled according to the remote configuration.
      */
     fun isBannerEnabled(context: Context): Boolean {
+        if (FireOsDetector.isFireOs(context) || MediationAdManager.isDisabledOnDevice) {
+            return false
+        }
         return RemoteAdsManager.isBannerEnabled(context)
     }
 
@@ -57,7 +60,8 @@ object BannerAdManager {
 
     /**
      * Encapsulates creation and initialization of an AdView instance for AdMob banner ads.
-     * Banner ads are fetched and injected ONLY when enabled via the remote JSON configuration.
+     * Banner ads are fetched and injected ONLY when enabled via the remote JSON configuration
+     * and never on Amazon Fire OS devices.
      *
      * @param context Application/Activity context
      * @param onStateChanged Callback notifying when the banner loading state updates
@@ -67,8 +71,8 @@ object BannerAdManager {
         context: Context,
         onStateChanged: ((BannerAdState) -> Unit)? = null
     ): AdView? {
-        if (!isBannerEnabled(context)) {
-            Log.d(TAG, "Banner ads disabled in remote configuration. Skipping AdView creation.")
+        if (FireOsDetector.isFireOs(context) || MediationAdManager.isDisabledOnDevice || !isBannerEnabled(context)) {
+            Log.d(TAG, "Banner ads disabled on this device. Skipping AdView creation.")
             _bannerState.value = BannerAdState.Disabled
             onStateChanged?.invoke(BannerAdState.Disabled)
             return null

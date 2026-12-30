@@ -26,7 +26,7 @@ fun AdBanner(
 ) {
     val context = LocalContext.current
 
-    if (!BannerAdManager.isBannerEnabled(context)) {
+    if (com.example.FireOsDetector.isFireOs(context) || !BannerAdManager.isBannerEnabled(context)) {
         return
     }
 

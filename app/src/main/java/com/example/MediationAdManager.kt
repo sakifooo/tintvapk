@@ -36,18 +36,36 @@ object MediationAdManager : Application.ActivityLifecycleCallbacks {
     var sdkInitEndTime: Long = 0
         private set
 
+    @Volatile
+    var isDisabledOnDevice: Boolean = false
+        private set
+
     fun init(application: Application) {
+        if (FireOsDetector.isFireOs(application)) {
+            isDisabledOnDevice = true
+            sdkInitStatus = AdLoadingStatus.NOT_INITIALIZED
+            Log.i(TAG, "Fire OS detected: disabling MediationAdManager, RemoteAdsManager, and AdMob completely.")
+            return
+        }
+
+        isDisabledOnDevice = false
         // Register Activity Lifecycle Callbacks
         application.registerActivityLifecycleCallbacks(this)
-        
+
         // Initialize Remote Ads Configuration System
         RemoteAdsManager.init(application)
-        
+
         // Initialize Google Mobile Ads SDK asynchronously on a background thread
         initializeMobileAdsSdk(application)
     }
 
     private fun initializeMobileAdsSdk(context: Context) {
+        if (isDisabledOnDevice || FireOsDetector.isFireOs(context)) {
+            isDisabledOnDevice = true
+            Log.i(TAG, "Skipping AdMob SDK initialization on Fire OS.")
+            return
+        }
+
         if (isInitialized.get() || !isInitializing.compareAndSet(false, true)) {
             Log.d(TAG, "SDK Initialization already in progress or completed.")
             return
@@ -56,25 +74,35 @@ object MediationAdManager : Application.ActivityLifecycleCallbacks {
         sdkInitStartTime = System.currentTimeMillis()
         sdkInitStatus = AdLoadingStatus.INITIALIZING
         Log.d(TAG, "AdMob SDK Initialization started. Status: INITIALIZING")
-        AdAnalyticsHelper.logAdDiagnostic(
-            context = context,
-            eventName = "SDK initialization started",
-            adType = "sdk_init",
-            adUnitId = "N/A",
-            sdkInitStatus = "INITIALIZING",
-            sdkInitStartTime = sdkInitStartTime
-        )
 
         CoroutineScope(Dispatchers.IO).launch {
             try {
+                // Ensure missing or invalid Google Play Services cannot crash or stall startup
+                if (!AdAnalyticsHelper.isGooglePlayServicesAvailable(context)) {
+                    isInitializing.set(false)
+                    isDisabledOnDevice = true
+                    sdkInitStatus = AdLoadingStatus.FAILED
+                    Log.w(TAG, "Google Play Services unavailable or invalid. Skipping AdMob SDK initialization.")
+                    return@launch
+                }
+
+                AdAnalyticsHelper.logAdDiagnostic(
+                    context = context,
+                    eventName = "SDK initialization started",
+                    adType = "sdk_init",
+                    adUnitId = "N/A",
+                    sdkInitStatus = "INITIALIZING",
+                    sdkInitStartTime = sdkInitStartTime
+                )
+
                 Log.d(TAG, "Calling MobileAds.initialize() on IO background thread...")
-                MobileAds.initialize(context) { status ->
+                MobileAds.initialize(context) { _ ->
                     sdkInitEndTime = System.currentTimeMillis()
                     isInitialized.set(true)
                     isInitializing.set(false)
                     sdkInitStatus = AdLoadingStatus.LOADED
                     Log.d(TAG, "AdMob SDK Initialization completed successfully. Status: LOADED")
-                    
+
                     AdAnalyticsHelper.logAdDiagnostic(
                         context = context,
                         eventName = "SDK initialization completed successfully",
@@ -93,10 +121,11 @@ object MediationAdManager : Application.ActivityLifecycleCallbacks {
                 }
             } catch (t: Throwable) {
                 isInitializing.set(false)
+                isDisabledOnDevice = true
                 sdkInitStatus = AdLoadingStatus.FAILED
                 Log.e(TAG, "AdMob SDK Initialization failed: ${t.message}", t)
                 val endTime = System.currentTimeMillis()
-                
+
                 AdAnalyticsHelper.logAdDiagnostic(
                     context = context,
                     eventName = "SDK initialization failed",
@@ -113,26 +142,33 @@ object MediationAdManager : Application.ActivityLifecycleCallbacks {
     }
 
     fun isSdkInitialized(): Boolean {
-        return sdkInitStatus == AdLoadingStatus.LOADED
+        return !isDisabledOnDevice && sdkInitStatus == AdLoadingStatus.LOADED
     }
 
     // --- Google AdMob App Open Ads ---
 
     fun loadAppOpenAd(context: Context) {
+        if (isDisabledOnDevice || FireOsDetector.isFireOs(context)) return
         AppOpenAdManager.loadAppOpenAd(context)
     }
 
     fun showAppOpenAdIfAvailable(activity: Activity, onComplete: () -> Unit = {}) {
+        if (isDisabledOnDevice || FireOsDetector.isFireOs(activity)) {
+            onComplete()
+            return
+        }
         AppOpenAdManager.showAppOpenAdIfAvailable(activity, onComplete)
     }
 
     // --- Google AdMob Interstitial Ads ---
 
     fun loadInterstitial(context: Context) {
+        if (isDisabledOnDevice || FireOsDetector.isFireOs(context)) return
         InterstitialAdManager.loadInterstitial(context)
     }
 
     fun showInterstitialIfReady(activity: Activity) {
+        if (isDisabledOnDevice || FireOsDetector.isFireOs(activity)) return
         InterstitialAdManager.showInterstitialIfReady(activity)
     }
 
@@ -141,9 +177,10 @@ object MediationAdManager : Application.ActivityLifecycleCallbacks {
     override fun onActivityCreated(activity: Activity, savedInstanceState: Bundle?) {}
 
     override fun onActivityStarted(activity: Activity) {
+        if (isDisabledOnDevice || FireOsDetector.isFireOs(activity)) return
         currentActivity = activity
         startedActivityCount++
-        
+
         if (startedActivityCount == 1 && !isAppInForeground) {
             isAppInForeground = true
             Log.d(TAG, "App returned to foreground. Preparing to show App Open Ad.")
@@ -154,12 +191,14 @@ object MediationAdManager : Application.ActivityLifecycleCallbacks {
     }
 
     override fun onActivityResumed(activity: Activity) {
+        if (isDisabledOnDevice || FireOsDetector.isFireOs(activity)) return
         currentActivity = activity
     }
 
     override fun onActivityPaused(activity: Activity) {}
 
     override fun onActivityStopped(activity: Activity) {
+        if (isDisabledOnDevice || FireOsDetector.isFireOs(activity)) return
         startedActivityCount--
         if (startedActivityCount == 0) {
             isAppInForeground = false

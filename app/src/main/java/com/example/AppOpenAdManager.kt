@@ -62,6 +62,10 @@ object AppOpenAdManager {
     }
 
     fun loadAppOpenAd(context: Context) {
+        if (FireOsDetector.isFireOs(context) || MediationAdManager.isDisabledOnDevice) {
+            return
+        }
+
         if (android.os.Looper.myLooper() != android.os.Looper.getMainLooper()) {
             android.os.Handler(android.os.Looper.getMainLooper()).post {
                 loadAppOpenAd(context)
@@ -125,12 +129,13 @@ object AppOpenAdManager {
             AppOpenAd.APP_OPEN_AD_ORIENTATION_PORTRAIT
         }
 
-        AppOpenAd.load(
-            context,
-            ADMOB_APP_OPEN_ID,
-            request,
-            orientation,
-            object : AppOpenAd.AppOpenAdLoadCallback() {
+        try {
+            AppOpenAd.load(
+                context,
+                ADMOB_APP_OPEN_ID,
+                request,
+                orientation,
+                object : AppOpenAd.AppOpenAdLoadCallback() {
                 override fun onAdLoaded(ad: AppOpenAd) {
                     adLoadedTime = System.currentTimeMillis()
                     appOpenAd = ad
@@ -219,7 +224,12 @@ object AppOpenAdManager {
                     }
                 }
             }
-        )
+            )
+        } catch (t: Throwable) {
+            isLoadingAppOpenAd = false
+            setStatus(AdLoadingStatus.FAILED, context, "Ad Load Exception")
+            Log.w(TAG, "App Open Ad load failed due to SDK/GMS error: ${t.message}")
+        }
     }
 
     fun isAppOpenAdAvailable(): Boolean {
@@ -228,6 +238,11 @@ object AppOpenAdManager {
     }
 
     fun showAppOpenAdIfAvailable(activity: Activity, onComplete: () -> Unit = {}) {
+        if (FireOsDetector.isFireOs(activity) || MediationAdManager.isDisabledOnDevice) {
+            onComplete()
+            return
+        }
+
         // Prevent showing ads if activity is finishing or destroyed
         if (activity.isFinishing || activity.isDestroyed) {
             Log.d(TAG, "Activity is finishing or destroyed. Skipping App Open ad.")
@@ -364,7 +379,14 @@ object AppOpenAdManager {
                 )
             }
         }
-        appOpenAd?.show(activity)
+        try {
+            appOpenAd?.show(activity)
+        } catch (t: Throwable) {
+            appOpenAd = null
+            setStatus(AdLoadingStatus.FAILED, activity, "Ad Show Exception")
+            Log.w(TAG, "App Open Ad show failed: ${t.message}")
+            onComplete()
+        }
     }
 
     fun resetShowOnStartFlag() {

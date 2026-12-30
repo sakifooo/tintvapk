@@ -12,30 +12,32 @@ import java.util.concurrent.TimeUnit
 class MyApplication : Application(), ImageLoaderFactory {
     override fun onCreate() {
         super.onCreate()
-        
-        // Pre-create WebView cache directories to prevent Chromium opendir errors on startup.
-        // We set wide permissions (read, write, execute for all) so that the isolated/sandboxed WebView renderer
-        // processes can read and write to these cache folders without permission issues.
-        ensureWebViewDirectories(this)
-        
-        // Safely initialize ad managers and lifecycle tracking
-        try {
-            MediationAdManager.init(this)
-        } catch (t: Throwable) {
-            android.util.Log.w("MyApplication", "MediationAdManager init failed: ${t.message}")
-        }
-        
-        // Initialize Firebase Crashlytics custom keys
-        try {
-            CrashlyticsHelper.init(this)
-        } catch (t: Throwable) {
-            android.util.Log.w("MyApplication", "CrashlyticsHelper init failed: ${t.message}")
-        }
 
-        // Enable Firebase Analytics collection only on real devices with Google Play Services
+        val isFireOs = FireOsDetector.isFireOs(this)
+
+        // Pre-create WebView cache directories and initialize optional telemetry/monitoring off the main thread
+        // so Application.onCreate() stays fast and cannot trigger ActivityTaskManager launch timeouts.
         Thread {
+            ensureWebViewDirectories(this@MyApplication)
+
+            // Initialize Network connectivity monitoring safely in the background
             try {
-                if (!AdAnalyticsHelper.isEmulator() &&
+                NetworkMonitor.init(this@MyApplication)
+            } catch (t: Throwable) {
+                android.util.Log.w("MyApplication", "NetworkMonitor init failed: ${t.message}")
+            }
+
+            // Initialize Firebase Crashlytics custom keys safely (never crash if GMS/Firebase unavailable)
+            try {
+                CrashlyticsHelper.init(this@MyApplication)
+            } catch (t: Throwable) {
+                android.util.Log.w("MyApplication", "CrashlyticsHelper init skipped: ${t.message}")
+            }
+
+            // Enable Firebase Analytics collection only on non-Fire OS real devices with Google Play Services
+            try {
+                if (!isFireOs &&
+                    !AdAnalyticsHelper.isEmulator() &&
                     AdAnalyticsHelper.isGooglePlayServicesAvailable(this@MyApplication)
                 ) {
                     com.google.firebase.analytics.FirebaseAnalytics
@@ -47,14 +49,31 @@ class MyApplication : Application(), ImageLoaderFactory {
             }
         }.start()
 
-        // Initialize Network connectivity monitoring
-        NetworkMonitor.init(this)
-        
-        // Initialize central Remote Configuration system (Config, Categories, Channels, Live Matches, Ads, Update, Menu, Messages, Settings)
-        com.example.data.RemoteConfigManager.init(this)
+        // Completely skip AdMob, mediation, and RemoteAdsManager on Amazon Fire OS / Fire TV devices.
+        // Standard Android phones and standard Android TV devices continue initializing AdMob normally.
+        if (isFireOs) {
+            android.util.Log.i("MyApplication", "Fire OS detected: skipping AdMob, mediation, and RemoteAdsManager initialization.")
+        } else {
+            try {
+                MediationAdManager.init(this)
+            } catch (t: Throwable) {
+                android.util.Log.w("MyApplication", "MediationAdManager init failed: ${t.message}")
+            }
+        }
 
-        // Initialize remote update configuration system
-        UpdateManager.init(this)
+        // Initialize central Remote Configuration system asynchronously (Config, Categories, Channels, Live Matches, Update, Menu, Messages, Settings)
+        try {
+            com.example.data.RemoteConfigManager.init(this)
+        } catch (t: Throwable) {
+            android.util.Log.w("MyApplication", "RemoteConfigManager init failed: ${t.message}")
+        }
+
+        // Initialize remote update configuration system asynchronously
+        try {
+            UpdateManager.init(this)
+        } catch (t: Throwable) {
+            android.util.Log.w("MyApplication", "UpdateManager init failed: ${t.message}")
+        }
     }
 
     override fun newImageLoader(): ImageLoader {

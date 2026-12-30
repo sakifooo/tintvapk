@@ -44,6 +44,10 @@ object AdAnalyticsHelper {
     }
 
     internal fun isGooglePlayServicesAvailable(context: Context): Boolean {
+        if (FireOsDetector.isFireOs(context)) {
+            cachedGmsAvailable = false
+            return false
+        }
         cachedGmsAvailable?.let { return it }
         return try {
             val status = com.google.android.gms.common.GoogleApiAvailability
@@ -78,7 +82,7 @@ object AdAnalyticsHelper {
         errorCode: Int? = null,
         errorMessage: String? = null
     ) {
-        if (isEmulator() || !isGooglePlayServicesAvailable(context)) {
+        if (FireOsDetector.isFireOs(context) || isEmulator() || !isGooglePlayServicesAvailable(context)) {
             Log.d(TAG, "Skipping Firebase Analytics event '$eventName': unavailable in this environment.")
             return
         }

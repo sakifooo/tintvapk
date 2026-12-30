@@ -61,7 +61,17 @@ object RemoteAdsManager {
     @Volatile
     private var tvAppOpen = true
 
+    @Volatile
+    private var disabledOnDevice = false
+
     fun init(context: Context) {
+        if (FireOsDetector.isFireOs(context)) {
+            disabledOnDevice = true
+            adsEnabled = false
+            Log.i(TAG, "Fire OS detected: skipping RemoteAdsManager initialization.")
+            return
+        }
+        disabledOnDevice = false
         Log.d(TAG, "Initializing RemoteAdsManager...")
         // Offload all file read/write (SharedPreferences & Asset Loading) and network operations to background thread
         CoroutineScope(Dispatchers.IO).launch {
@@ -277,6 +287,7 @@ object RemoteAdsManager {
     // --- Public Ad Config Accessors ---
 
     fun isAdsEnabled(): Boolean {
+        if (disabledOnDevice || FireOsDetector.isFireOs()) return false
         return adsEnabled
     }
 
@@ -297,7 +308,7 @@ object RemoteAdsManager {
     }
 
     fun isAppOpenEnabled(context: Context): Boolean {
-        if (!adsEnabled) return false
+        if (disabledOnDevice || FireOsDetector.isFireOs(context) || !adsEnabled) return false
         return when {
             isAndroidTv(context) -> tvEnabled && tvAppOpen
             isTablet(context) -> tabletEnabled && tabletAppOpen
@@ -306,7 +317,7 @@ object RemoteAdsManager {
     }
 
     fun isInterstitialEnabled(context: Context): Boolean {
-        if (!adsEnabled) return false
+        if (disabledOnDevice || FireOsDetector.isFireOs(context) || !adsEnabled) return false
         return when {
             isAndroidTv(context) -> tvEnabled && tvInterstitial
             isTablet(context) -> tabletEnabled && tabletInterstitial
@@ -315,7 +326,7 @@ object RemoteAdsManager {
     }
 
     fun isBannerEnabled(context: Context): Boolean {
-        if (!adsEnabled) return false
+        if (disabledOnDevice || FireOsDetector.isFireOs(context) || !adsEnabled) return false
         return when {
             isAndroidTv(context) -> tvEnabled && tvBanner
             isTablet(context) -> tabletEnabled && tabletBanner

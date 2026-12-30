@@ -33,22 +33,22 @@ object CrashlyticsHelper {
             try {
                 val packageInfo = context.packageManager.getPackageInfo(context.packageName, 0)
                 appVersion = packageInfo.versionName ?: "unknown"
-            } catch (e: Exception) {
-                Log.e(TAG, "Error getting app version name", e)
+            } catch (t: Throwable) {
+                Log.e(TAG, "Error getting app version name", t)
             }
             crashlytics.setCustomKey("app_version", appVersion)
 
             Log.d(TAG, "Crashlytics initialized with keys: device_type=$deviceType, android_version=${Build.VERSION.RELEASE}, device_model=$deviceModel, app_version=$appVersion")
-        } catch (e: Exception) {
-            Log.e(TAG, "Failed to initialize custom keys for Crashlytics", e)
+        } catch (t: Throwable) {
+            Log.e(TAG, "Failed to initialize custom keys for Crashlytics", t)
         }
     }
 
     fun recordNonFatal(throwable: Throwable) {
         try {
             FirebaseCrashlytics.getInstance().recordException(throwable)
-        } catch (e: Exception) {
-            Log.e(TAG, "Failed to record non-fatal exception to Crashlytics", e)
+        } catch (t: Throwable) {
+            Log.e(TAG, "Failed to record non-fatal exception to Crashlytics", t)
         }
     }
 }

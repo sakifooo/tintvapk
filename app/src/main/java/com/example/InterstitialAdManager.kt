@@ -63,6 +63,10 @@ object InterstitialAdManager {
     }
 
     fun loadInterstitial(context: Context) {
+        if (FireOsDetector.isFireOs(context) || MediationAdManager.isDisabledOnDevice) {
+            return
+        }
+
         if (android.os.Looper.myLooper() != android.os.Looper.getMainLooper()) {
             android.os.Handler(android.os.Looper.getMainLooper()).post {
                 loadInterstitial(context)
@@ -117,11 +121,12 @@ object InterstitialAdManager {
 
         val adRequest = AdRequest.Builder().build()
 
-        InterstitialAd.load(
-            context,
-            ADMOB_INTERSTITIAL_ID,
-            adRequest,
-            object : InterstitialAdLoadCallback() {
+        try {
+            InterstitialAd.load(
+                context,
+                ADMOB_INTERSTITIAL_ID,
+                adRequest,
+                object : InterstitialAdLoadCallback() {
                 override fun onAdLoaded(interstitialAd: InterstitialAd) {
                     adLoadedTime = System.currentTimeMillis()
                     mInterstitialAd = interstitialAd
@@ -203,10 +208,20 @@ object InterstitialAdManager {
                     }
                 }
             }
-        )
+            )
+        } catch (t: Throwable) {
+            mInterstitialAd = null
+            isLoadingInterstitial = false
+            setStatus(AdLoadingStatus.FAILED, context, "Ad Load Exception")
+            Log.w(TAG, "Interstitial Ad load failed due to SDK/GMS error: ${t.message}")
+        }
     }
 
     fun showInterstitialIfReady(activity: Activity) {
+        if (FireOsDetector.isFireOs(activity) || MediationAdManager.isDisabledOnDevice) {
+            return
+        }
+
         // Prevent showing ads if activity is finishing or destroyed
         if (activity.isFinishing || activity.isDestroyed) {
             Log.d(TAG, "Activity is finishing or destroyed. Skipping Interstitial ad.")
@@ -328,7 +343,13 @@ object InterstitialAdManager {
                     )
                 }
             }
-            ad.show(activity)
+            try {
+                ad.show(activity)
+            } catch (t: Throwable) {
+                mInterstitialAd = null
+                setStatus(AdLoadingStatus.FAILED, activity, "Ad Show Exception")
+                Log.w(TAG, "Interstitial Ad show failed: ${t.message}")
+            }
         } else {
             Log.d(TAG, "AdMob Interstitial not ready yet. Pre-loading for next time.")
             loadInterstitial(activity.applicationContext)
