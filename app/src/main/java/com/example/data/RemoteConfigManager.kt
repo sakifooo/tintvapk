@@ -169,7 +169,6 @@ object RemoteConfigManager {
     const val URL_CATEGORIES = "https://raw.githubusercontent.com/sakifooo/channels_data/refs/heads/main/categories.json"
     const val URL_CHANNELS = "https://raw.githubusercontent.com/sakifooo/channels_data/refs/heads/main/channels.json"
     const val URL_LIVE_MATCHES = "https://raw.githubusercontent.com/sakifooo/channels_data/refs/heads/main/live_matches.json"
-    const val URL_ADS = "https://raw.githubusercontent.com/sakifooo/channels_data/refs/heads/main/ads.json"
     const val URL_UPDATE = "https://raw.githubusercontent.com/sakifooo/channels_data/refs/heads/main/update.json"
     const val URL_MENU = "https://raw.githubusercontent.com/sakifooo/channels_data/refs/heads/main/menu.json"
     const val URL_MESSAGES = "https://raw.githubusercontent.com/sakifooo/channels_data/refs/heads/main/messages.json"

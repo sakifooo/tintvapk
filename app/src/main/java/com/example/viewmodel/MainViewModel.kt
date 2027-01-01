@@ -124,11 +124,7 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
 
     fun navigateBack(): Boolean {
         var handled = false
-        var leftPlayer = false
         _state.update { currentState ->
-            if (currentState.currentScreen is Screen.Player) {
-                leftPlayer = true
-            }
             val newBackstack = currentState.backstack.toMutableList()
             if (newBackstack.size > 1) {
                 newBackstack.removeAt(newBackstack.size - 1)
@@ -140,13 +136,6 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
                 )
             } else {
                 currentState
-            }
-        }
-        if (leftPlayer) {
-            com.example.MediationAdManager.isPlayerScreenActive = false
-            // Show interstitial ad if ready when returning from live stream player screen
-            com.example.MediationAdManager.currentActivity?.let { activity ->
-                com.example.MediationAdManager.showInterstitialIfReady(activity)
             }
         }
         return handled
@@ -181,7 +170,6 @@ class MainViewModel(application: Application) : AndroidViewModel(application) {
             finalPlaylist = finalPlaylist + channel
         }
         _state.update { it.copy(selectedChannel = channel) }
-        com.example.MediationAdManager.isPlayerScreenActive = true
         navigateTo(Screen.Player(channel, finalPlaylist))
     }
 

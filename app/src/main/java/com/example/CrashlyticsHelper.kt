@@ -14,8 +14,8 @@ object CrashlyticsHelper {
             
             // 1. Device type
             val deviceType = when {
-                RemoteAdsManager.isAndroidTv(context) -> "Android TV"
-                RemoteAdsManager.isTablet(context) -> "Tablet"
+                isAndroidTv(context) -> "Android TV"
+                isTablet(context) -> "Tablet"
                 else -> "Phone"
             }
             crashlytics.setCustomKey("device_type", deviceType)
@@ -50,5 +50,26 @@ object CrashlyticsHelper {
         } catch (t: Throwable) {
             Log.e(TAG, "Failed to record non-fatal exception to Crashlytics", t)
         }
+    }
+
+    private fun isAndroidTv(context: Context): Boolean {
+        val pm = context.packageManager
+        val uiModeManager = context.getSystemService(Context.UI_MODE_SERVICE) as? android.app.UiModeManager
+        val isTvMode = uiModeManager?.currentModeType == android.content.res.Configuration.UI_MODE_TYPE_TELEVISION
+        return isTvMode ||
+            pm.hasSystemFeature("android.software.leanback") ||
+            pm.hasSystemFeature("amazon.hardware.fire_tv") ||
+            pm.hasSystemFeature("android.hardware.type.television") ||
+            pm.hasSystemFeature("com.google.android.tv")
+    }
+
+    private fun isTablet(context: Context): Boolean {
+        val metrics = context.resources.displayMetrics
+        val density = if (metrics.density > 0f) metrics.density else 1f
+        val smallestWidthDp = minOf(metrics.widthPixels / density, metrics.heightPixels / density)
+        val screenLayout = context.resources.configuration.screenLayout
+        val isLargeScreen = (screenLayout and android.content.res.Configuration.SCREENLAYOUT_SIZE_MASK) >=
+            android.content.res.Configuration.SCREENLAYOUT_SIZE_LARGE
+        return smallestWidthDp >= 600 || isLargeScreen
     }
 }

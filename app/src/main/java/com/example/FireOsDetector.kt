@@ -8,9 +8,8 @@ import java.util.Locale
 /**
  * Reliable detector for Amazon Fire OS / Fire TV devices.
  *
- * Used to completely bypass Google Mobile Ads (AdMob), mediation, remote ad config fetching,
- * and GMS-dependent analytics on Fire OS devices where Google Play Services are absent or
- * incompatible, while keeping them enabled normally on standard Android phones and Android TV.
+ * Used to skip optional Google Play Services-dependent telemetry on Fire OS devices
+ * where Google Play Services are absent or incompatible.
  */
 object FireOsDetector {
     private const val TAG = "FireOsDetector"

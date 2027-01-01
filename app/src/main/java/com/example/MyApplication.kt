@@ -1,12 +1,15 @@
 package com.example
 
 import android.app.Application
+import android.content.Context
+import android.os.Build
 import coil.ImageLoader
 import coil.ImageLoaderFactory
 import coil.decode.SvgDecoder
 import coil.disk.DiskCache
 import coil.memory.MemoryCache
 import okhttp3.OkHttpClient
+import java.util.Locale
 import java.util.concurrent.TimeUnit
 
 class MyApplication : Application(), ImageLoaderFactory {
@@ -36,10 +39,7 @@ class MyApplication : Application(), ImageLoaderFactory {
 
             // Enable Firebase Analytics collection only on non-Fire OS real devices with Google Play Services
             try {
-                if (!isFireOs &&
-                    !AdAnalyticsHelper.isEmulator() &&
-                    AdAnalyticsHelper.isGooglePlayServicesAvailable(this@MyApplication)
-                ) {
+                if (!isFireOs && !isEmulator() && isGooglePlayServicesAvailable(this@MyApplication)) {
                     com.google.firebase.analytics.FirebaseAnalytics
                         .getInstance(this@MyApplication)
                         .setAnalyticsCollectionEnabled(true)
@@ -49,19 +49,7 @@ class MyApplication : Application(), ImageLoaderFactory {
             }
         }.start()
 
-        // Completely skip AdMob, mediation, and RemoteAdsManager on Amazon Fire OS / Fire TV devices.
-        // Standard Android phones and standard Android TV devices continue initializing AdMob normally.
-        if (isFireOs) {
-            android.util.Log.i("MyApplication", "Fire OS detected: skipping AdMob, mediation, and RemoteAdsManager initialization.")
-        } else {
-            try {
-                MediationAdManager.init(this)
-            } catch (t: Throwable) {
-                android.util.Log.w("MyApplication", "MediationAdManager init failed: ${t.message}")
-            }
-        }
-
-        // Initialize central Remote Configuration system asynchronously (Config, Categories, Channels, Live Matches, Update, Menu, Messages, Settings)
+        // Initialize central Remote Configuration system asynchronously
         try {
             com.example.data.RemoteConfigManager.init(this)
         } catch (t: Throwable) {
@@ -103,7 +91,50 @@ class MyApplication : Application(), ImageLoaderFactory {
     }
 
     companion object {
-        fun ensureWebViewDirectories(context: android.content.Context) {
+        private fun isEmulator(): Boolean {
+            val fingerprint = Build.FINGERPRINT.orEmpty().lowercase(Locale.US)
+            val model = Build.MODEL.orEmpty().lowercase(Locale.US)
+            val manufacturer = Build.MANUFACTURER.orEmpty().lowercase(Locale.US)
+            val brand = Build.BRAND.orEmpty().lowercase(Locale.US)
+            val device = Build.DEVICE.orEmpty().lowercase(Locale.US)
+            val product = Build.PRODUCT.orEmpty().lowercase(Locale.US)
+            val hardware = Build.HARDWARE.orEmpty().lowercase(Locale.US)
+
+            return fingerprint.startsWith("generic") ||
+                fingerprint.startsWith("unknown") ||
+                fingerprint.contains("emulator") ||
+                model.contains("google_sdk") ||
+                model.contains("emulator") ||
+                model.contains("android sdk built for") ||
+                manufacturer.contains("genymotion") ||
+                (brand.startsWith("generic") && device.startsWith("generic")) ||
+                product.contains("sdk_gphone") ||
+                product.contains("sdk_google") ||
+                product.contains("google_sdk") ||
+                product.contains("emulator") ||
+                product.contains("simulator") ||
+                product.contains("vbox86") ||
+                product.startsWith("cf_") ||
+                device.contains("emu") ||
+                hardware.contains("goldfish") ||
+                hardware.contains("ranchu") ||
+                hardware.contains("cutf_cvm")
+        }
+
+        private fun isGooglePlayServicesAvailable(context: Context): Boolean {
+            if (FireOsDetector.isFireOs(context)) return false
+            return try {
+                val status = com.google.android.gms.common.GoogleApiAvailability
+                    .getInstance()
+                    .isGooglePlayServicesAvailable(context)
+                status == com.google.android.gms.common.ConnectionResult.SUCCESS
+            } catch (t: Throwable) {
+                android.util.Log.w("MyApplication", "Unable to check Google Play Services availability: ${t.message}")
+                false
+            }
+        }
+
+        fun ensureWebViewDirectories(context: Context) {
             try {
                 val cache = context.cacheDir ?: return
                 val basePaths = listOf(

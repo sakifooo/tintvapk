@@ -18,7 +18,7 @@ android {
     applicationId = "com.aistudio.tinghirtv.vwyxqm"
     minSdk = 22
     targetSdk = 36
-    versionCode = 1
+    versionCode = 2
     versionName = "0.9"
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
@@ -119,9 +119,6 @@ dependencies {
   implementation(libs.retrofit)
   implementation(libs.androidx.window)
 
-  // Google AdMob SDK only (Unity LevelPlay mediation removed)
-  implementation(libs.play.services.ads)
-
   testImplementation(libs.androidx.compose.ui.test.junit4)
   testImplementation(libs.androidx.core)
   testImplementation(libs.androidx.junit)
@@ -140,4 +137,13 @@ dependencies {
   debugImplementation(libs.androidx.compose.ui.tooling)
   "ksp"(libs.androidx.room.compiler)
   "ksp"(libs.moshi.kotlin.codegen)
+}
+
+configurations.configureEach {
+  exclude(group = "com.google.android.gms", module = "play-services-ads")
+  exclude(group = "com.google.android.gms", module = "play-services-ads-lite")
+  exclude(group = "com.google.android.gms", module = "play-services-ads-base")
+  exclude(group = "com.google.android.gms", module = "play-services-ads-identifier")
+  exclude(group = "androidx.privacysandbox.ads", module = "ads-adservices")
+  exclude(group = "androidx.privacysandbox.ads", module = "ads-adservices-java")
 }

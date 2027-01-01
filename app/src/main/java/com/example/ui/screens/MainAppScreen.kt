@@ -112,16 +112,11 @@ fun MainAppScreen(
             modifier = modifier.fillMaxSize(),
             containerColor = Color.Transparent,
             bottomBar = {
-                if (state.currentScreen !is Screen.Player) {
-                    Column(modifier = Modifier.fillMaxWidth()) {
-                        com.example.ui.components.AdBanner()
-                        if (!isTabletOrTv) {
-                            PhoneBottomNavigation(
-                                currentScreen = state.currentScreen,
-                                onNavigate = { viewModel.navigateTo(it) }
-                            )
-                        }
-                    }
+                if (state.currentScreen !is Screen.Player && !isTabletOrTv) {
+                    PhoneBottomNavigation(
+                        currentScreen = state.currentScreen,
+                        onNavigate = { viewModel.navigateTo(it) }
+                    )
                 }
             }
         ) { innerPadding ->
